@@ -3,7 +3,7 @@ import cron from 'node-cron';
 
 import { getRandomPokemon } from '../util/getRandomPokemon';
 
-export function news(readyClient: Client<true>): void {
+export function pokepoll(readyClient: Client<true>): void {
     console.log(`Initializing news scheduler for ${readyClient.user.tag}`);
 
     const reminderChannelId = process.env.REMINDER_CHANNEL_ID;
@@ -28,7 +28,7 @@ export function news(readyClient: Client<true>): void {
             await channel.send({
                 poll: {
                 question: {
-                    text: "Pick one...",
+                    text: "❗❗Daily Pokepoll❗❗",
                 },
                 answers: [
                     {text: pokemon1, emoji: "1️⃣"},
