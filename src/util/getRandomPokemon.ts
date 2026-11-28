@@ -6,7 +6,7 @@ export function getRandomPokemon() {
 
     const randomPokemon = pokemon[randomKey as keyof typeof pokemon];
 
-    const pokemonName = randomPokemon.name.eng;
+    const pokemonName = randomPokemon.slug.eng;
 
     console.log(pokemonName);
     return pokemonName;

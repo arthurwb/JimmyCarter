@@ -46,8 +46,27 @@ export const commands = async (msg: Message): Promise<void> =>  {
         }
     } else if (msg.content === "!pokepoll") {
         const pokemon1 = getRandomPokemon();
+        const pokemon2 = getRandomPokemon();
         if (msg.channel instanceof TextChannel) {
-            msg.channel.send(pokemon1);
+            msg.channel.send({
+                poll: {
+                question: {
+                    text: "Pick one...",
+                },
+                answers: [
+                    {text: pokemon1, emoji: "1️⃣"},
+                    {text: pokemon2, emoji: "2️⃣"}
+                ],
+                duration: 24,
+                allowMultiselect: false,
+                },
+            });
+            msg.channel.send({
+                files: [`../../pokemon/regular/${pokemon1}.png`]
+            })
+            msg.channel.send({
+                files: [`../../pokemon/regular/${pokemon2}.png`]
+            })
         }
     }
 }
