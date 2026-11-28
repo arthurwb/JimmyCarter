@@ -4,6 +4,7 @@ import { Message, TextChannel } from 'discord.js';
 import { getWordCount } from '../util/profanityCounter';
 import { getNews } from '../util/getNews';
 import { getWeather } from '../util/getWeather';
+import { getRandomPokemon } from '../util/getRandomPokemon';
 
 export const commands = async (msg: Message): Promise<void> =>  {
     if (msg.content === '!dog') {
@@ -42,6 +43,11 @@ export const commands = async (msg: Message): Promise<void> =>  {
                 formattedWeather = formattedWeather + `\n${times[1]} ${times[2]}: ${weather.temps[index]}\u00B0F | ${weather.conditions[index]}`
             })
             msg.channel.send(formattedWeather);
+        }
+    } else if (msg.content === "!pokepoll") {
+        const pokemon1 = getRandomPokemon();
+        if (msg.channel instanceof TextChannel) {
+            msg.channel.send(pokemon1);
         }
     }
 }
