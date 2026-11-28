@@ -48,7 +48,7 @@ export const commands = async (msg: Message): Promise<void> =>  {
         const pokemon1 = getRandomPokemon();
         const pokemon2 = getRandomPokemon();
         if (msg.channel instanceof TextChannel) {
-            msg.channel.send({
+            await msg.channel.send({
                 poll: {
                 question: {
                     text: "Pick one...",
@@ -62,10 +62,10 @@ export const commands = async (msg: Message): Promise<void> =>  {
                 },
             });
             msg.channel.send({
-                files: [`./pokemon/regular/${pokemon1}.png`]
-            })
-            msg.channel.send({
-                files: [`./pokemon/regular/${pokemon2}.png`]
+                files: [
+                    `./pokemon/regular/${pokemon1}.png`,
+                    `./pokemon/regular/${pokemon2}.png`
+                ]
             })
         }
     }
