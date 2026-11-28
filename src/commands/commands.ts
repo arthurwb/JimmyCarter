@@ -62,10 +62,10 @@ export const commands = async (msg: Message): Promise<void> =>  {
                 },
             });
             msg.channel.send({
-                files: [`../../pokemon/regular/${pokemon1}.png`]
+                files: [`../../../pokemon/regular/${pokemon1}.png`]
             })
             msg.channel.send({
-                files: [`../../pokemon/regular/${pokemon2}.png`]
+                files: [`../../../pokemon/regular/${pokemon2}.png`]
             })
         }
     }
