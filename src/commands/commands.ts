@@ -45,8 +45,8 @@ export const commands = async (msg: Message): Promise<void> =>  {
             msg.channel.send(formattedWeather);
         }
     } else if (msg.content === "!pokepoll") {
-        const pokemon1 = getRandomPokemon();
-        const pokemon2 = getRandomPokemon();
+        const pokemon1 = await getRandomPokemon();
+        const pokemon2 = await getRandomPokemon();
         if (msg.channel instanceof TextChannel) {
             await msg.channel.send({
                 poll: {
