@@ -16,6 +16,9 @@ interface UserPeanuts extends RowDataPacket {
     peanuts: number;
 }
 
+// These Discord usernames may win the lottery more than once per day.
+const lotteryWhitelist: string[] = ['brainhead'];
+
 const easternDateFormatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/New_York',
     year: 'numeric',
@@ -72,6 +75,29 @@ async function playLottery(msg: Message): Promise<void> {
     }
 
     const drawnNumber = String(entry.number).padStart(4, '0');
+    const lotteryDate = easternDateFormatter.format(
+        entry.date_created instanceof Date ? entry.date_created : new Date(entry.date_created)
+    );
+    const isWhitelisted = lotteryWhitelist.includes(msg.author.username);
+    await db.execute(`
+        CREATE TABLE IF NOT EXISTS lottery_claims (
+            username VARCHAR(255) NOT NULL,
+            lottery_date DATE NOT NULL,
+            PRIMARY KEY (username, lottery_date)
+        )
+    `);
+
+    if (!isWhitelisted) {
+        const [claims] = await db.execute<RowDataPacket[]>(
+            'SELECT username FROM lottery_claims WHERE username = ? AND lottery_date = ?',
+            [msg.author.username, lotteryDate]
+        );
+        if (claims.length > 0) {
+            await msg.reply('You have already succeeded today. Try again when tomorrow’s lottery is active.');
+            return;
+        }
+    }
+
     const guess = match[1];
     let occurrenceCount = 0;
     if (guess.length === 1) {
@@ -97,12 +123,36 @@ async function playLottery(msg: Message): Promise<void> {
     const peanutsAwarded = peanutsPerOccurrence[guess.length] * occurrenceCount;
 
     await ensurePeanutsTable();
-    await db.execute(
-        `INSERT INTO user_peanuts (username, peanuts)
-         VALUES (?, ?)
-         ON DUPLICATE KEY UPDATE peanuts = peanuts + VALUES(peanuts)`,
-        [msg.author.username, peanutsAwarded]
-    );
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+        if (!isWhitelisted) {
+            const [claimResult] = await connection.execute(
+                `INSERT IGNORE INTO lottery_claims (username, lottery_date)
+                 VALUES (?, ?)`,
+                [msg.author.username, lotteryDate]
+            );
+
+            if ('affectedRows' in claimResult && claimResult.affectedRows === 0) {
+                await connection.rollback();
+                await msg.reply('You have already succeeded today. Try again when tomorrow’s lottery is active.');
+                return;
+            }
+        }
+
+        await connection.execute(
+            `INSERT INTO user_peanuts (username, peanuts)
+             VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE peanuts = peanuts + VALUES(peanuts)`,
+            [msg.author.username, peanutsAwarded]
+        );
+        await connection.commit();
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
     await msg.reply('Success!');
 }
 
