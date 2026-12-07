@@ -24,6 +24,7 @@ import triggerConfig from '../responses/triggers.json' with { type: 'json' };
 import { news } from './reminders/news';
 import { weather } from './reminders/weather';
 import { pokepoll } from './reminders/pokepoll';
+import { lottery } from './reminders/lottery';
 
 const triggers = triggerConfig as TriggerConfig;
 
@@ -44,6 +45,7 @@ client.once(Events.ClientReady, (readyClient) => {
     news(readyClient);
     weather(readyClient);
     pokepoll(readyClient);
+    lottery();
 });
 
 // Handle incoming messages
