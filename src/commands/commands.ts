@@ -20,6 +20,11 @@ interface CatchAttempt extends RowDataPacket {
     attempt_date: string;
 }
 
+interface StoredCatch extends RowDataPacket {
+    pokemon_slug: string;
+    catch_date: string | Date;
+}
+
 // Add Discord usernames here to let them make more than one catch attempt per day.
 const catchWhitelist: string[] = ["brainhead"];
 
@@ -153,6 +158,29 @@ export const commands = async (msg: Message): Promise<void> =>  {
                 files: [sprite],
             });
         }
+    } else if (msg.content.trim() === '!storage') {
+        const [catches] = await db.execute<StoredCatch[]>(
+            `SELECT pokemon_slug, catch_date
+             FROM user_catches
+             WHERE username = ?
+             ORDER BY catch_date DESC`,
+            [msg.author.username]
+        );
+
+        if (catches.length === 0) {
+            await msg.reply('You have not caught any Pokémon yet.');
+            return;
+        }
+
+        const catchList = catches.map(({ pokemon_slug, catch_date }, index) => {
+            const date = catch_date instanceof Date ? catch_date : new Date(catch_date);
+            const caughtOn = Number.isNaN(date.getTime())
+                ? String(catch_date).split('T')[0]
+                : date.toLocaleDateString('en-US', { timeZone: 'America/New_York' });
+            return `${index + 1}. **${pokemon_slug}** — ${caughtOn}`;
+        });
+
+        await msg.reply(`Your Pokémon storage:\n${catchList.join('\n')}`);
     } else if (msg.content.startsWith('!catch')) {
         const match = msg.content.trim().match(/^!catch\s+([12])$/);
         if (!match) {
@@ -218,16 +246,22 @@ export const commands = async (msg: Message): Promise<void> =>  {
             throw new Error(`Invalid catch rate for ${pokemon.pokemon_slug}`);
         }
 
-        const caught = Math.random() < (catchRate / 255) * 2;
+        const catchChance = (catchRate / 255) * 2;
+        const catchChancePercent = `${(catchChance * 100).toFixed(1)}%`;
+        const caught = Math.random() < catchChance;
         if (caught) {
             await db.execute(
                 `INSERT INTO user_catches (username, pokemon_slug, catch_date)
                  VALUES (?, ?, ?)`,
                 [username, pokemon.pokemon_slug, new Date().toISOString()]
             );
-            await msg.reply(`You caught **${pokemon.pokemon_slug}**!`);
+            await msg.reply(
+                `You caught **${pokemon.pokemon_slug}**! ${catchChancePercent}.`
+            );
         } else {
-            await msg.reply(`**${pokemon.pokemon_slug}** escaped!`);
+            await msg.reply(
+                `**${pokemon.pokemon_slug}** escaped! ${catchChancePercent}.`
+            );
         }
     }
 }
