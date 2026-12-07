@@ -21,6 +21,10 @@ interface StoredCatch extends RowDataPacket {
     catch_date: string | Date;
 }
 
+interface PeanutBalance extends RowDataPacket {
+    peanuts: number;
+}
+
 // Add Discord usernames here to let them make more than one catch attempt per day.
 const catchWhitelist: string[] = ['brainhead'];
 
@@ -218,6 +222,52 @@ async function catchPokemon(msg: Message): Promise<void> {
     }
 }
 
+async function buyPokeball(msg: Message): Promise<void> {
+    await db.execute(`
+        CREATE TABLE IF NOT EXISTS user_peanuts (
+            username VARCHAR(255) NOT NULL PRIMARY KEY,
+            peanuts INT NOT NULL DEFAULT 0
+        )
+    `);
+    await db.execute(`
+        CREATE TABLE IF NOT EXISTS user_catch_attempts (
+            username VARCHAR(255) NOT NULL,
+            attempt_date DATE NOT NULL,
+            UNIQUE KEY one_attempt_per_day (username, attempt_date)
+        )
+    `);
+
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+        const [balances] = await connection.execute<PeanutBalance[]>(
+            'SELECT peanuts FROM user_peanuts WHERE username = ? FOR UPDATE',
+            [msg.author.username]
+        );
+        if (!balances[0] || balances[0].peanuts < 5) {
+            await connection.rollback();
+            await msg.reply("You give me 5 peanuts and I'll give you this here pokemon ball.");
+            return;
+        }
+
+        await connection.execute(
+            'UPDATE user_peanuts SET peanuts = peanuts - 5 WHERE username = ?',
+            [msg.author.username]
+        );
+        await connection.execute(
+            'DELETE FROM user_catch_attempts WHERE username = ?',
+            [msg.author.username]
+        );
+        await connection.commit();
+        await msg.reply("Thanks for the peanuts, here's a pokemon ball.");
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+}
+
 export async function handlePokemonCommand(msg: Message): Promise<void> {
     if (msg.content === '!pokepoll') {
         await createPokePoll(msg);
@@ -225,6 +275,8 @@ export async function handlePokemonCommand(msg: Message): Promise<void> {
         await sendCatchablePokemon(msg);
     } else if (msg.content.trim() === '!storage') {
         await showStorage(msg);
+    } else if (msg.content.trim() === '!pokeball') {
+        await buyPokeball(msg);
     } else if (msg.content.startsWith('!catch')) {
         await catchPokemon(msg);
     }

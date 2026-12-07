@@ -15,7 +15,7 @@ interface PreviousPoll extends RowDataPacket {
 export function pokepoll(readyClient: Client<true>): void {
     console.log(`Initializing pokepoll scheduler for ${readyClient.user.tag}`);
 
-    const reminderChannelId = process.env.REMINDER_CHANNEL_ID;
+    const reminderChannelId = process.env.POKE_REMINDER_CHANNEL_ID;
 
     if (!reminderChannelId) {
         console.error('REMINDER_CHANNEL_ID is missing from .env');

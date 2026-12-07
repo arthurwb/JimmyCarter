@@ -162,7 +162,7 @@ async function showPeanuts(msg: Message): Promise<void> {
         'SELECT peanuts FROM user_peanuts WHERE username = ?',
         [msg.author.username]
     );
-    await msg.reply(`You have ${rows[0]?.peanuts ?? 0} peanuts.`);
+    await msg.reply(`You got ${rows[0]?.peanuts ?? 0} peanuts.`);
 }
 
 export async function handleGeneralCommand(msg: Message): Promise<boolean> {
