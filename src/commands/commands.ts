@@ -5,6 +5,7 @@ import { getWordCount } from '../util/profanityCounter';
 import { getNews } from '../util/getNews';
 import { getWeather } from '../util/getWeather';
 import { getRandomPokemon } from '../util/getRandomPokemon';
+import { getPokemonSprite } from '../util/getPokemonSprite';
 
 export const commands = async (msg: Message): Promise<void> =>  {
     if (msg.content === '!dog') {
@@ -48,25 +49,35 @@ export const commands = async (msg: Message): Promise<void> =>  {
         const pokemon1 = await getRandomPokemon();
         const pokemon2 = await getRandomPokemon();
         if (msg.channel instanceof TextChannel) {
+            const sprites = await Promise.all([
+                getPokemonSprite(pokemon1.id),
+                getPokemonSprite(pokemon2.id),
+            ]);
             await msg.channel.send({
                 poll: {
                 question: {
                     text: "Pick one...",
                 },
                 answers: [
-                    {text: pokemon1, emoji: "1️⃣"},
-                    {text: pokemon2, emoji: "2️⃣"}
+                    {text: pokemon1.name, emoji: "1️⃣"},
+                    {text: pokemon2.name, emoji: "2️⃣"}
                 ],
                 duration: 24,
                 allowMultiselect: false,
                 },
             });
             msg.channel.send({
-                files: [
-                    `./pokemon/regular/${pokemon1}.png`,
-                    `./pokemon/regular/${pokemon2}.png`
-                ]
+                files: sprites,
             })
+        }
+    } else if (msg.content === "!catchablepokepoll") {
+        const pokemon = await getRandomPokemon(true);
+        if (msg.channel instanceof TextChannel) {
+            const sprite = await getPokemonSprite(pokemon.id);
+            await msg.channel.send({
+                content: `Catchable Pokémon: **${pokemon.name}** (ID: ${pokemon.id}, catch rate: ${pokemon.capture_rate})`,
+                files: [sprite],
+            });
         }
     }
 }

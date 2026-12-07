@@ -1,22 +1,42 @@
-import pokemon from "../../pokemon/pokemon.json";
 import { db } from "../database";
 
-export async function getRandomPokemon(): Promise<string> {
-    const keys = Object.keys(pokemon);
-    const randomKey = keys[Math.floor(Math.random() * keys.length)];
+export interface RandomPokemon {
+    name: string;
+    id: number;
+    capture_rate: number;
+}
 
-    const randomPokemon = pokemon[
-        randomKey as keyof typeof pokemon
-    ];
+export async function getRandomPokemon(saveAsCatchable = false): Promise<RandomPokemon> {
+    const randomKey = Math.floor(Math.random() * 999) + 1;
+    const response = await fetch(`https://pokeapi.co/api/v2/pokemon-species/${randomKey}`);
 
-    const pokemonName = randomPokemon.slug.eng;
+    if (!response.ok) {
+        throw new Error(`PokeAPI error: ${response.status}`);
+    }
+
+    const pokemon: RandomPokemon = await response.json();
+    pokemon.name = pokemon.name.toLowerCase();
 
     await db.execute(
         "INSERT INTO pokemon_history (pokemon_slug) VALUES (?)",
-        [pokemonName]
+        [pokemon.name]
     );
 
-    console.log(pokemonName);
+    if (saveAsCatchable) {
+        await db.execute(
+            `INSERT INTO catchable_pokemon
+                (pokemon_id, pokemon_slug, pokemon_catchrate, creation_date)
+             VALUES (?, ?, ?, ?)`,
+            [
+                String(pokemon.id),
+                pokemon.name,
+                String(pokemon.capture_rate),
+                new Date().toISOString(),
+            ]
+        );
+    }
 
-    return pokemonName;
+    console.log(pokemon.name);
+
+    return pokemon;
 }

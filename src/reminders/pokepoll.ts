@@ -4,6 +4,7 @@ import cron from 'node-cron';
 import { RowDataPacket } from 'mysql2';
 
 import { getRandomPokemon } from '../util/getRandomPokemon';
+import { getPokemonSprite } from '../util/getPokemonSprite';
 import { db } from '../database';
 
 interface PreviousPoll extends RowDataPacket {
@@ -115,8 +116,8 @@ export function pokepoll(readyClient: Client<true>): void {
             }
 
             // Create the new poll.
-            const pokemon1 = await getRandomPokemon();
-            const pokemon2 = await getRandomPokemon();
+            const pokemon1 = await getRandomPokemon(true);
+            const pokemon2 = await getRandomPokemon(true);
 
             const pollMessage = await channel.send({
                 poll: {
@@ -124,8 +125,8 @@ export function pokepoll(readyClient: Client<true>): void {
                         text: '❗❗Daily Pokepoll❗❗',
                     },
                     answers: [
-                        { text: pokemon1, emoji: '1️⃣' },
-                        { text: pokemon2, emoji: '2️⃣' },
+                    { text: pokemon1.name, emoji: '1️⃣' },
+                    { text: pokemon2.name, emoji: '2️⃣' },
                     ],
                     duration: 23,
                     allowMultiselect: false,
@@ -140,11 +141,12 @@ export function pokepoll(readyClient: Client<true>): void {
             );
 
             // Send the Pokémon images.
+            const sprites = await Promise.all([
+                getPokemonSprite(pokemon1.id),
+                getPokemonSprite(pokemon2.id),
+            ]);
             await channel.send({
-                files: [
-                    `./pokemon/regular/${pokemon1}.png`,
-                    `./pokemon/regular/${pokemon2}.png`,
-                ],
+                files: sprites,
             });
 
         } catch (error: unknown) {
