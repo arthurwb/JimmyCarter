@@ -26,7 +26,7 @@ interface PeanutBalance extends RowDataPacket {
 }
 
 // Add Discord usernames here to let them make more than one catch attempt per day.
-const catchWhitelist: string[] = ['brainhead'];
+const catchWhitelist: string[] = [];
 
 const easternDateFormatter = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/New_York',
