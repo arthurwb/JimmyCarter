@@ -78,7 +78,7 @@ function timeUntilNextEasternReset(now: Date): string {
         target.getUTCFullYear(),
         target.getUTCMonth() + 1,
         target.getUTCDate(),
-        19
+        resetHour
     );
     const minutes = Math.ceil((reset.getTime() - now.getTime()) / 60_000);
     const hours = Math.floor(minutes / 60);
