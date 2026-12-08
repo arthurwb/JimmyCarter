@@ -247,12 +247,12 @@ async function buyPokeball(msg: Message): Promise<void> {
         );
         if (!balances[0] || balances[0].peanuts < 5) {
             await connection.rollback();
-            await msg.reply("You give me 5 peanuts and I'll give you this here pokemon ball.");
+            await msg.reply("You give me 10 peanuts and I'll give you this here pokemon ball.");
             return;
         }
 
         await connection.execute(
-            'UPDATE user_peanuts SET peanuts = peanuts - 5 WHERE username = ?',
+            'UPDATE user_peanuts SET peanuts = peanuts - 10 WHERE username = ?',
             [msg.author.username]
         );
         await connection.execute(

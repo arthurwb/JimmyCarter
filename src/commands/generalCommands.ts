@@ -178,10 +178,10 @@ async function playLottery(msg: Message): Promise<void> {
     }
 
     const peanutsPerOccurrence: Record<number, number> = {
-        1: 1,
-        2: 4,
-        3: 16,
-        4: 32,
+        1: 2,
+        2: 5,
+        3: 15,
+        4: 25,
     };
     const peanutsAwarded = peanutsPerOccurrence[guess.length] * occurrenceCount;
 
@@ -279,7 +279,7 @@ export async function handleGeneralCommand(msg: Message): Promise<boolean> {
 
     if (msg.content === '!lotteryhelp') {
         await msg.reply(
-            'Lottery rules: use `!lottery` followed by 1 to 4 digits. A single digit wins for each time it appears; 2 to 4 digits must appear together in the same order. Each matching occurrence pays 1 peanut for 1 digit, 4 for 2 digits, 16 for 3 digits, or 32 for 4 digits.'
+            'Lottery rules: use `!lottery` followed by 1 to 4 digits. A single digit wins for each time it appears; 2 to 4 digits must appear together in the same order. Each matching occurrence pays 2 peanuts for 1 digit, 5 for 2 digits, 15 for 3 digits, or 25 for 4 digits.'
         );
         return true;
     }
