@@ -22,7 +22,7 @@ export function pokepoll(readyClient: Client<true>): void {
         return;
     }
 
-    cron.schedule('0 20 * * *', async () => {
+    cron.schedule('0 12 * * *', async () => {
         try {
             const channel = await readyClient.channels.fetch(reminderChannelId);
 

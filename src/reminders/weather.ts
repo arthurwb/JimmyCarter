@@ -91,7 +91,7 @@ function formatWeatherMessage(weatherData: {
     const precipitationResponse = getPrecipitationResponse(
         weatherData.conditions
     );
-	return `Looks like its gonna be ${dayResponse} today and then ${nightResponse} tonight. Also, it looks like its going to ${precipitationResponse} today.`
+	return `**WEATHER:** Looks like its gonna be ${dayResponse} today and then ${nightResponse} tonight. Also, it looks like its going to ${precipitationResponse} today.`
 }
 
 // Discord
