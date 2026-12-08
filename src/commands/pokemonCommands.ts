@@ -27,6 +27,7 @@ interface PeanutBalance extends RowDataPacket {
 
 // Add Discord usernames here to let them make more than one catch attempt per day.
 const catchWhitelist: string[] = [];
+const resetHour = 12;
 
 const easternDateFormatter = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/New_York',
@@ -53,7 +54,7 @@ function easternDateParts(date: Date): { year: number; month: number; day: numbe
 
 function easternCatchDate(date: Date): string {
     const { year, month, day, hour } = easternDateParts(date);
-    const catchDay = new Date(Date.UTC(year, month - 1, day - (hour < 19 ? 1 : 0)));
+    const catchDay = new Date(Date.UTC(year, month - 1, day - (hour < resetHour ? 1 : 0)));
     return catchDay.toISOString().slice(0, 10);
 }
 
@@ -72,7 +73,7 @@ function easternLocalTimeToDate(year: number, month: number, day: number, hour: 
 
 function timeUntilNextEasternReset(now: Date): string {
     const { year, month, day, hour } = easternDateParts(now);
-    const target = new Date(Date.UTC(year, month - 1, day + (hour >= 12 ? 1 : 0)));
+    const target = new Date(Date.UTC(year, month - 1, day + (hour >= resetHour ? 1 : 0)));
     const reset = easternLocalTimeToDate(
         target.getUTCFullYear(),
         target.getUTCMonth() + 1,
