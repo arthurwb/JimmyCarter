@@ -72,7 +72,7 @@ function easternLocalTimeToDate(year: number, month: number, day: number, hour: 
 
 function timeUntilNextEasternReset(now: Date): string {
     const { year, month, day, hour } = easternDateParts(now);
-    const target = new Date(Date.UTC(year, month - 1, day + (hour >= 19 ? 1 : 0)));
+    const target = new Date(Date.UTC(year, month - 1, day + (hour >= 12 ? 1 : 0)));
     const reset = easternLocalTimeToDate(
         target.getUTCFullYear(),
         target.getUTCMonth() + 1,
