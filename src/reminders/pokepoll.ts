@@ -1,5 +1,5 @@
 
-import { Client } from 'discord.js';
+import { Client, DiscordAPIError } from 'discord.js';
 import cron from 'node-cron';
 import { RowDataPacket } from 'mysql2';
 
@@ -22,7 +22,7 @@ export function pokepoll(readyClient: Client<true>): void {
         return;
     }
 
-    cron.schedule('0 19 * * *', async () => {
+    cron.schedule('0 20 * * *', async () => {
         try {
             const channel = await readyClient.channels.fetch(reminderChannelId);
 
@@ -50,68 +50,85 @@ export function pokepoll(readyClient: Client<true>): void {
             if (previousPolls.length > 0) {
                 const previousPoll = previousPolls[0];
 
-                const previousMessage = await channel.messages.fetch(
-                    previousPoll.message_id
-                );
+                let previousMessage;
 
-                const poll = previousMessage.poll;
-
-                if (poll) {
-                    // Only save results once Discord has finalized them.
-                    if (!poll.resultsFinalized) {
+                try {
+                    previousMessage = await channel.messages.fetch(
+                        previousPoll.message_id
+                    );
+                } catch (error: unknown) {
+                    if (
+                        error instanceof DiscordAPIError &&
+                        error.code === 10008
+                    ) {
                         console.warn(
-                            `Poll ${previousPoll.message_id} results are not finalized yet.`
+                            `Previous poll ${previousPoll.message_id} no longer exists. Skipping result collection.`
                         );
                     } else {
-                        // Retrieve the vote counts for each answer.
-                        const results = poll.answers.map(answer => ({
-                            answer_id: answer.id,
-                            answer_text: answer.text ?? '',
-                            vote_count: answer.voteCount,
-                        }));
+                        throw error;
+                    }
+                }
 
-                        // Do not save incomplete or unavailable vote counts.
-                        if (results.some(result => result.vote_count == null)) {
+                if (previousMessage) {
+                    const poll = previousMessage.poll;
+
+                    if (poll) {
+                        // Only save results once Discord has finalized them.
+                        if (!poll.resultsFinalized) {
                             console.warn(
-                                `Poll ${previousPoll.message_id} has unavailable vote counts.`
+                                `Poll ${previousPoll.message_id} results are not finalized yet.`
                             );
                         } else {
-                            // Save the results in a transaction.
-                            const connection = await db.getConnection();
+                            // Retrieve the vote counts for each answer.
+                            const results = poll.answers.map(answer => ({
+                                answer_id: answer.id,
+                                answer_text: answer.text ?? '',
+                                vote_count: answer.voteCount,
+                            }));
 
-                            try {
-                                await connection.beginTransaction();
+                            // Do not save incomplete or unavailable vote counts.
+                            if (results.some(result => result.vote_count == null)) {
+                                console.warn(
+                                    `Poll ${previousPoll.message_id} has unavailable vote counts.`
+                                );
+                            } else {
+                                // Save the results in a transaction.
+                                const connection = await db.getConnection();
 
-                                for (const result of results) {
-                                    await connection.execute(
-                                        `INSERT INTO pokemon_poll_results
-                                            (poll_id, answer_id, answer_text, vote_count)
-                                         VALUES (?, ?, ?, ?)
-                                         ON DUPLICATE KEY UPDATE
-                                            answer_text = VALUES(answer_text),
-                                            vote_count = VALUES(vote_count)`,
-                                        [
-                                            previousPoll.id,
-                                            result.answer_id,
-                                            result.answer_text,
-                                            result.vote_count,
-                                        ]
-                                    );
+                                try {
+                                    await connection.beginTransaction();
+
+                                    for (const result of results) {
+                                        await connection.execute(
+                                            `INSERT INTO pokemon_poll_results
+                                                (poll_id, answer_id, answer_text, vote_count)
+                                             VALUES (?, ?, ?, ?)
+                                             ON DUPLICATE KEY UPDATE
+                                                answer_text = VALUES(answer_text),
+                                                vote_count = VALUES(vote_count)`,
+                                            [
+                                                previousPoll.id,
+                                                result.answer_id,
+                                                result.answer_text,
+                                                result.vote_count,
+                                            ]
+                                        );
+                                    }
+
+                                    await connection.commit();
+                                } catch (error) {
+                                    await connection.rollback();
+                                    throw error;
+                                } finally {
+                                    connection.release();
                                 }
-
-                                await connection.commit();
-                            } catch (error) {
-                                await connection.rollback();
-                                throw error;
-                            } finally {
-                                connection.release();
                             }
                         }
+                    } else {
+                        console.warn(
+                            `Previous message ${previousPoll.message_id} is not a poll.`
+                        );
                     }
-                } else {
-                    console.warn(
-                        `Previous message ${previousPoll.message_id} is not a poll.`
-                    );
                 }
             }
 
@@ -125,8 +142,8 @@ export function pokepoll(readyClient: Client<true>): void {
                         text: '❗❗Daily Pokepoll❗❗',
                     },
                     answers: [
-                    { text: pokemon1.name, emoji: '1️⃣' },
-                    { text: pokemon2.name, emoji: '2️⃣' },
+                        { text: pokemon1.name, emoji: '1️⃣' },
+                        { text: pokemon2.name, emoji: '2️⃣' },
                     ],
                     duration: 23,
                     allowMultiselect: false,
@@ -145,6 +162,7 @@ export function pokepoll(readyClient: Client<true>): void {
                 getPokemonSprite(pokemon1.id),
                 getPokemonSprite(pokemon2.id),
             ]);
+
             await channel.send({
                 files: sprites,
             });
