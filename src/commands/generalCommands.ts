@@ -16,8 +16,13 @@ interface UserPeanuts extends RowDataPacket {
     peanuts: number;
 }
 
+interface LotteryRequest extends RowDataPacket {
+    last_request_at: string;
+}
+
 // These Discord usernames may win the lottery more than once per day.
 const lotteryWhitelist: string[] = ['brainhead'];
+const LOTTERY_REQUEST_INTERVAL_MS = 60 * 60 * 1000;
 
 const easternDateFormatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/New_York',
@@ -35,11 +40,69 @@ async function ensurePeanutsTable(): Promise<void> {
     `);
 }
 
+async function reserveLotteryRequest(username: string): Promise<number> {
+    await db.execute(`
+        CREATE TABLE IF NOT EXISTS lottery_requests (
+            username VARCHAR(255) NOT NULL PRIMARY KEY,
+            last_request_at VARCHAR(30) NOT NULL
+        )
+    `);
+
+    await db.execute(
+        `INSERT IGNORE INTO lottery_requests (username, last_request_at)
+         VALUES (?, '1970-01-01T00:00:00.000Z')`,
+        [username]
+    );
+
+    const connection = await db.getConnection();
+    try {
+        await connection.beginTransaction();
+        const [requests] = await connection.execute<LotteryRequest[]>(
+            'SELECT last_request_at FROM lottery_requests WHERE username = ? FOR UPDATE',
+            [username]
+        );
+        const now = new Date();
+        const lastRequestAt = requests[0] ? new Date(requests[0].last_request_at) : null;
+        const remaining = lastRequestAt && !Number.isNaN(lastRequestAt.getTime())
+            ? LOTTERY_REQUEST_INTERVAL_MS - (now.getTime() - lastRequestAt.getTime())
+            : 0;
+
+        if (remaining > 0) {
+            await connection.rollback();
+            return remaining;
+        }
+
+        await connection.execute(
+            'UPDATE lottery_requests SET last_request_at = ? WHERE username = ?',
+            [now.toISOString(), username]
+        );
+        await connection.commit();
+        return 0;
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+}
+
 async function playLottery(msg: Message): Promise<void> {
     const match = msg.content.trim().match(/^!lottery\s+(\d{1,4})$/);
     if (!match) {
         await msg.reply('Use `!lottery` followed by 1 to 4 digits.');
         return;
+    }
+
+    if (!lotteryWhitelist.includes(msg.author.username)) {
+        const remaining = await reserveLotteryRequest(msg.author.username);
+        if (remaining > 0) {
+            const minutes = Math.ceil(remaining / 60_000);
+            const hours = Math.floor(minutes / 60);
+            const remainingMinutes = minutes % 60;
+            const wait = hours > 0 ? `${hours}h ${remainingMinutes}m` : `${minutes}m`;
+            await msg.reply(`You can play the lottery again in ${wait}.`);
+            return;
+        }
     }
 
     await db.execute(`
