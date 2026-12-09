@@ -13,7 +13,7 @@
     "minGuessDigits": 1,
     "maxGuessDigits": 4,
     "requestIntervalMinutes": 60,
-    "whitelist": ["brainhead"],
+    "whitelist": [],
     "peanutsPerOccurrenceByGuessLength": {
       "1": 2,
       "2": 4,
