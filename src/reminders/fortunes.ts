@@ -31,7 +31,7 @@ export function fortunesReminder(readyClient: Client<true>): void {
             await channel.send(
                 `**${user}**.\n` +
                 `Your energy today is: **${energy}**\n` +
-                `You should seek **${seekOmen}**, which avoiding **${avoidOmen}**.\n` +
+                `You should seek **${seekOmen}**, and avoid **${avoidOmen}**.\n` +
                 `You are going to have a *${day}* day.`
             );
             console.log(`Daily fortune sent for ${user}.`);
