@@ -3,6 +3,7 @@ import cron from 'node-cron';
 
 import { getNews } from '../util/getNews';
 import newsJSON from '../../responses/news.json';
+import config from '../../config.json';
 
 export function news(readyClient: Client<true>): void {
     console.log(`Initializing news scheduler for ${readyClient.user.tag}`);
@@ -14,7 +15,7 @@ export function news(readyClient: Client<true>): void {
         return;
     }
 
-    cron.schedule('0 15 * * *', async () => {
+    cron.schedule(config.cron.news, async () => {
         try {
             const channel = await readyClient.channels.fetch(reminderChannelId);
 
@@ -45,8 +46,8 @@ export function news(readyClient: Client<true>): void {
         }
 
     }, {
-        timezone: 'America/New_York'
+        timezone: config.timezone
     });
 
-    console.log('News scheduler initialized. Runs daily at noon.');
+    console.log(`News scheduler initialized: ${config.cron.news} (${config.timezone}).`);
 }

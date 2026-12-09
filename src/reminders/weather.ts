@@ -4,6 +4,7 @@ import cron from 'node-cron';
 
 import { getWeather } from '../util/getWeather';
 import weatherJSON from '../../responses/weather.json';
+import config from '../../config.json';
 
 // Types
 type TemperatureCategory =
@@ -25,29 +26,7 @@ type PrecipitationCategory =
     | 'misc';
 
 // Configuration
-const TIMEZONE = 'America/New_York';
-const SCHEDULE = '58 8 * * *';
-
-const TEMPERATURE_THRESHOLDS: {
-    max: number;
-    category: TemperatureCategory;
-}[] = [
-    { max: -10, category: 'danger_cold' },
-    { max: 32, category: 'very_cold' },
-    { max: 59, category: 'cold' },
-    { max: 79, category: 'normal' },
-    { max: 94, category: 'hot' },
-    { max: 110, category: 'very_hot' },
-    { max: Infinity, category: 'danger_hot' }
-];
-
-const PRECIPITATION_PRIORITY: Record<string, number> = {
-    Thunderstorm: 5,
-    Snow: 4,
-    Rain: 3,
-    Drizzle: 2,
-    Clouds: 1
-};
+const PRECIPITATION_PRIORITY: Record<string, number> = config.weather.precipitationPriority;
 
 // Helpers
 
@@ -56,9 +35,11 @@ function randomResponse<T>(responses: T[]): T {
 }
 
 function getTemperatureResponse(temp: number): string {
-    const category =
-        TEMPERATURE_THRESHOLDS.find(threshold => temp <= threshold.max)?.category
-        ?? 'misc';
+    const category = (
+        config.weather.temperatureThresholds.find(
+            threshold => temp <= (threshold.max ?? Infinity)
+        )?.category as TemperatureCategory | undefined
+    ) ?? 'misc';
 
     return randomResponse(weatherJSON.temp[category]);
 }
@@ -130,10 +111,10 @@ export function weather(client: Client<true>): void {
     console.log(`Initializing weather scheduler for ${client.user.tag}`);
 
     cron.schedule(
-        SCHEDULE,
+        config.cron.weather,
         async () => await sendWeatherUpdate(client),
-        { timezone: TIMEZONE }
+        { timezone: config.timezone }
     );
 
-    console.log('Weather scheduler initialized. Runs daily at 9am.');
+    console.log(`Weather scheduler initialized: ${config.cron.weather} (${config.timezone}).`);
 }

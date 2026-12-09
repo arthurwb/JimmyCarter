@@ -2,6 +2,7 @@ import { Client } from 'discord.js';
 import cron from 'node-cron';
 
 import fortunes from '../../responses/fortunes.json';
+import config from '../../config.json';
 
 export function fortunesReminder(readyClient: Client<true>): void {
     console.log(`Initializing fortunes scheduler for ${readyClient.user.tag}`);
@@ -12,7 +13,7 @@ export function fortunesReminder(readyClient: Client<true>): void {
         return;
     }
 
-    cron.schedule('0 3 * * *', async () => {
+    cron.schedule(config.cron.fortunes, async () => {
         try {
             const channel = await readyClient.channels.fetch(reminderChannelId);
             if (!channel || !channel.isTextBased() || !('send' in channel)) {
@@ -38,8 +39,8 @@ export function fortunesReminder(readyClient: Client<true>): void {
             console.error('Daily fortunes job failed:', error);
         }
     }, {
-        timezone: 'America/New_York',
+        timezone: config.timezone,
     });
 
-    console.log('Fortunes scheduler initialized. Runs daily at 3am.');
+    console.log(`Fortunes scheduler initialized: ${config.cron.fortunes} (${config.timezone}).`);
 }

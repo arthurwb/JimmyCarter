@@ -6,6 +6,7 @@ import { getWordCount } from '../util/profanityCounter';
 import { getNews } from '../util/getNews';
 import { getWeather } from '../util/getWeather';
 import { db } from '../database';
+import config from '../../config.json';
 
 interface LotteryEntry extends RowDataPacket {
     number: string;
@@ -21,11 +22,10 @@ interface LotteryRequest extends RowDataPacket {
 }
 
 // These Discord usernames may make unlimited lottery requests.
-const lotteryWhitelist: string[] = ['brainhead'];
-const LOTTERY_REQUEST_INTERVAL_MS = 60 * 60 * 1000;
+const LOTTERY_REQUEST_INTERVAL_MS = config.lottery.requestIntervalMinutes * 60 * 1000;
 
 const easternDateFormatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/New_York',
+    timeZone: config.timezone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -87,9 +87,12 @@ async function reserveLotteryRequest(username: string): Promise<number> {
 }
 
 async function playLottery(msg: Message): Promise<void> {
-    const match = msg.content.trim().match(/^!lottery\s+(\d{1,4})$/);
+    const guessPattern = new RegExp(
+        `^!lottery\\s+(\\d{${config.lottery.minGuessDigits},${config.lottery.maxGuessDigits}})$`
+    );
+    const match = msg.content.trim().match(guessPattern);
     if (!match) {
-        await msg.reply('Use `!lottery` followed by 1 to 4 digits.');
+        await msg.reply(`Use \`!lottery\` followed by ${config.lottery.minGuessDigits} to ${config.lottery.maxGuessDigits} digits.`);
         return;
     }
     const guess = match[1];
@@ -117,7 +120,10 @@ async function playLottery(msg: Message): Promise<void> {
         Number.isNaN(createdAt.getTime()) ||
         easternDateFormatter.format(createdAt) !== easternDateFormatter.format(now)
     ) {
-        const number = String(Math.floor(Math.random() * 9999) + 1).padStart(4, '0');
+        const number = String(
+            Math.floor(Math.random() * (config.lottery.numberMax - config.lottery.numberMin + 1)) +
+            config.lottery.numberMin
+        ).padStart(4, '0');
         const dateCreated = now.toISOString();
         await db.execute(
             'INSERT INTO lottery (`number`, date_created) VALUES (?, ?)',
@@ -150,7 +156,7 @@ async function playLottery(msg: Message): Promise<void> {
         return;
     }
 
-    if (!lotteryWhitelist.includes(msg.author.username)) {
+    if (!config.lottery.whitelist.includes(msg.author.username)) {
         const remaining = await reserveLotteryRequest(msg.author.username);
         if (remaining > 0) {
             const minutes = Math.ceil(remaining / 60_000);
@@ -190,13 +196,10 @@ async function playLottery(msg: Message): Promise<void> {
         }
 
         if (success) {
-            const peanutsPerOccurrence: Record<number, number> = {
-                1: 2,
-                2: 8,
-                3: 16,
-                4: 32,
-            };
-            const peanutsAwarded = peanutsPerOccurrence[guess.length] * occurrenceCount;
+            const peanutsPerOccurrence = config.lottery.peanutsPerOccurrenceByGuessLength[
+                String(guess.length) as keyof typeof config.lottery.peanutsPerOccurrenceByGuessLength
+            ];
+            const peanutsAwarded = peanutsPerOccurrence * occurrenceCount;
             await connection.execute(
                 `INSERT INTO user_peanuts (username, peanuts)
                  VALUES (?, ?)
@@ -274,7 +277,7 @@ export async function handleGeneralCommand(msg: Message): Promise<boolean> {
 
     if (msg.content === '!lotteryhelp') {
         await msg.reply(
-            'Lottery rules: use `!lottery` followed by 1 to 4 digits. A single digit wins for each time it appears; 2 to 4 digits must appear together in the same order. Each matching occurrence pays 2 peanuts for 1 digit, 8 for 2 digits, 16 for 3 digits, or 32 for 4 digits.'
+            `Lottery rules: use \`!lottery\` followed by ${config.lottery.minGuessDigits} to ${config.lottery.maxGuessDigits} digits. A single digit wins for each time it appears; longer guesses must appear together in the same order. Each matching occurrence pays ${config.lottery.peanutsPerOccurrenceByGuessLength['1']} peanut${config.lottery.peanutsPerOccurrenceByGuessLength['1'] === 1 ? '' : 's'} for 1 digit, ${config.lottery.peanutsPerOccurrenceByGuessLength['2']} for 2 digits, ${config.lottery.peanutsPerOccurrenceByGuessLength['3']} for 3 digits, or ${config.lottery.peanutsPerOccurrenceByGuessLength['4']} for 4 digits.`
         );
         return true;
     }

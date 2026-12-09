@@ -1,11 +1,12 @@
 import cron from 'node-cron';
 
 import { db } from '../database';
+import config from '../../config.json';
 
 export function lottery(): void {
     console.log('Initializing lottery scheduler.');
 
-    cron.schedule('0 0 * * *', async () => {
+    cron.schedule(config.cron.lottery, async () => {
         try {
             await db.execute(`
                 CREATE TABLE IF NOT EXISTS lottery (
@@ -14,7 +15,10 @@ export function lottery(): void {
                 )
             `);
 
-            const number = String(Math.floor(Math.random() * 9999) + 1).padStart(4, '0');
+            const number = String(
+                Math.floor(Math.random() * (config.lottery.numberMax - config.lottery.numberMin + 1)) +
+                config.lottery.numberMin
+            ).padStart(4, '0');
             await db.execute(
                 'INSERT INTO lottery (`number`, date_created) VALUES (?, ?)',
                 [number, new Date().toISOString()]
@@ -25,8 +29,8 @@ export function lottery(): void {
             console.error('Nightly lottery job failed:', error);
         }
     }, {
-        timezone: 'America/New_York',
+        timezone: config.timezone,
     });
 
-    console.log('Lottery scheduler initialized. Runs daily at midnight.');
+    console.log(`Lottery scheduler initialized: ${config.cron.lottery} (${config.timezone}).`);
 }

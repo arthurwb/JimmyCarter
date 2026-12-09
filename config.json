@@ -1,0 +1,51 @@
+{
+  "timezone": "America/New_York",
+  "cron": {
+    "news": "0 15 * * *",
+    "weather": "58 8 * * *",
+    "pokepoll": "0 12 * * *",
+    "lottery": "0 0 * * *",
+    "fortunes": "0 3 * * *"
+  },
+  "lottery": {
+    "numberMin": 1,
+    "numberMax": 9999,
+    "minGuessDigits": 1,
+    "maxGuessDigits": 4,
+    "requestIntervalMinutes": 60,
+    "whitelist": ["brainhead"],
+    "peanutsPerOccurrenceByGuessLength": {
+      "1": 2,
+      "2": 8,
+      "3": 16,
+      "4": 32
+    }
+  },
+  "pokemon": {
+    "catchIdMin": 1,
+    "catchIdMax": 999,
+    "catchWhitelist": [],
+    "catchResetHour": 12,
+    "catchRateDivisor": 255,
+    "catchRateMultiplier": 2,
+    "pokeballCost": 10
+  },
+  "weather": {
+    "temperatureThresholds": [
+      { "max": -10, "category": "danger_cold" },
+      { "max": 32, "category": "very_cold" },
+      { "max": 59, "category": "cold" },
+      { "max": 79, "category": "normal" },
+      { "max": 94, "category": "hot" },
+      { "max": 110, "category": "very_hot" },
+      { "max": null, "category": "danger_hot" }
+    ],
+    "precipitationPriority": {
+      "Thunderstorm": 5,
+      "Snow": 4,
+      "Rain": 3,
+      "Drizzle": 2,
+      "Clouds": 1
+    }
+  }
+}

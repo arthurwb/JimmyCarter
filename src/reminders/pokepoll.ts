@@ -6,6 +6,7 @@ import { RowDataPacket } from 'mysql2';
 import { getRandomPokemon } from '../util/getRandomPokemon';
 import { getPokemonSprite } from '../util/getPokemonSprite';
 import { db } from '../database';
+import config from '../../config.json';
 
 interface PreviousPoll extends RowDataPacket {
     id: number;
@@ -22,7 +23,7 @@ export function pokepoll(readyClient: Client<true>): void {
         return;
     }
 
-    cron.schedule('0 12 * * *', async () => {
+    cron.schedule(config.cron.pokepoll, async () => {
         try {
             const channel = await readyClient.channels.fetch(reminderChannelId);
 
@@ -171,8 +172,8 @@ export function pokepoll(readyClient: Client<true>): void {
             console.error('Daily pokepoll failed:', error);
         }
     }, {
-        timezone: 'America/New_York',
+        timezone: config.timezone,
     });
 
-    console.log('Pokepoll scheduler initialized. Runs daily at 7pm.');
+    console.log(`Pokepoll scheduler initialized: ${config.cron.pokepoll} (${config.timezone}).`);
 }

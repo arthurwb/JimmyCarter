@@ -1,4 +1,5 @@
 import { db } from "../database";
+import config from "../../config.json";
 
 export interface RandomPokemon {
     name: string;
@@ -7,7 +8,9 @@ export interface RandomPokemon {
 }
 
 export async function getRandomPokemon(saveAsCatchable = false): Promise<RandomPokemon> {
-    const randomKey = Math.floor(Math.random() * 999) + 1;
+    const randomKey = Math.floor(
+        Math.random() * (config.pokemon.catchIdMax - config.pokemon.catchIdMin + 1)
+    ) + config.pokemon.catchIdMin;
     const response = await fetch(`https://pokeapi.co/api/v2/pokemon-species/${randomKey}`);
 
     if (!response.ok) {

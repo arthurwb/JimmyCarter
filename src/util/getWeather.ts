@@ -1,3 +1,4 @@
+import config from '../../config.json';
 
 interface Hour {
     id: number;
@@ -89,7 +90,7 @@ function processWeather(data: WeatherApiResponse): Daily {
         (hour) => {
             const formatDate = new Date(hour.dt_txt.replace(" ", "T")+"Z");
             return formatDate.toLocaleString("en-US", {
-                timeZone: "America/New_York",
+                timeZone: config.timezone,
                 year: "numeric",
                 month: "2-digit",
                 day: "2-digit",
@@ -132,3 +133,4 @@ export async function getWeather(): Promise<Daily | null> {
 
     return processWeather(data);
 }
+
