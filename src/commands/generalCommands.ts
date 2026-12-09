@@ -20,7 +20,7 @@ interface LotteryRequest extends RowDataPacket {
     last_request_at: string;
 }
 
-// These Discord usernames may win the lottery more than once per day.
+// These Discord usernames may make unlimited lottery requests.
 const lotteryWhitelist: string[] = ['brainhead'];
 const LOTTERY_REQUEST_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -92,18 +92,7 @@ async function playLottery(msg: Message): Promise<void> {
         await msg.reply('Use `!lottery` followed by 1 to 4 digits.');
         return;
     }
-
-    if (!lotteryWhitelist.includes(msg.author.username)) {
-        const remaining = await reserveLotteryRequest(msg.author.username);
-        if (remaining > 0) {
-            const minutes = Math.ceil(remaining / 60_000);
-            const hours = Math.floor(minutes / 60);
-            const remainingMinutes = minutes % 60;
-            const wait = hours > 0 ? `${hours}h ${remainingMinutes}m` : `${minutes}m`;
-            await msg.reply(`You can play the lottery again in ${wait}.`);
-            return;
-        }
-    }
+    const guess = match[1];
 
     await db.execute(`
         CREATE TABLE IF NOT EXISTS lottery (
@@ -141,27 +130,38 @@ async function playLottery(msg: Message): Promise<void> {
     const lotteryDate = easternDateFormatter.format(
         entry.date_created instanceof Date ? entry.date_created : new Date(entry.date_created)
     );
-    const isWhitelisted = lotteryWhitelist.includes(msg.author.username);
     await db.execute(`
-        CREATE TABLE IF NOT EXISTS lottery_claims (
+        CREATE TABLE IF NOT EXISTS lottery_guesses (
             username VARCHAR(255) NOT NULL,
             lottery_date DATE NOT NULL,
-            PRIMARY KEY (username, lottery_date)
+            guess VARCHAR(4) NOT NULL,
+            guessed_at VARCHAR(30) NOT NULL,
+            PRIMARY KEY (username, lottery_date, guess)
         )
     `);
 
-    if (!isWhitelisted) {
-        const [claims] = await db.execute<RowDataPacket[]>(
-            'SELECT username FROM lottery_claims WHERE username = ? AND lottery_date = ?',
-            [msg.author.username, lotteryDate]
-        );
-        if (claims.length > 0) {
-            await msg.reply('You have already succeeded today. Try again when tomorrow’s lottery is active.');
+    const [priorGuesses] = await db.execute<RowDataPacket[]>(
+        `SELECT guess FROM lottery_guesses
+         WHERE username = ? AND lottery_date = ? AND guess = ?`,
+        [msg.author.username, lotteryDate, guess]
+    );
+    if (priorGuesses.length > 0) {
+        await msg.reply('You already guessed that exact number today.');
+        return;
+    }
+
+    if (!lotteryWhitelist.includes(msg.author.username)) {
+        const remaining = await reserveLotteryRequest(msg.author.username);
+        if (remaining > 0) {
+            const minutes = Math.ceil(remaining / 60_000);
+            const hours = Math.floor(minutes / 60);
+            const remainingMinutes = minutes % 60;
+            const wait = hours > 0 ? `${hours}h ${remainingMinutes}m` : `${minutes}m`;
+            await msg.reply(`You can play the lottery again in ${wait}.`);
             return;
         }
     }
 
-    const guess = match[1];
     let occurrenceCount = 0;
     if (guess.length === 1) {
         occurrenceCount = [...drawnNumber].filter(digit => digit === guess).length;
@@ -172,43 +172,38 @@ async function playLottery(msg: Message): Promise<void> {
         }
     }
 
-    if (occurrenceCount === 0) {
-        await msg.reply('Failure!');
-        return;
-    }
-
-    const peanutsPerOccurrence: Record<number, number> = {
-        1: 2,
-        2: 8,
-        3: 16,
-        4: 32,
-    };
-    const peanutsAwarded = peanutsPerOccurrence[guess.length] * occurrenceCount;
-
-    await ensurePeanutsTable();
+    const success = occurrenceCount > 0;
+    if (success) await ensurePeanutsTable();
     const connection = await db.getConnection();
     try {
         await connection.beginTransaction();
-        if (!isWhitelisted) {
-            const [claimResult] = await connection.execute(
-                `INSERT IGNORE INTO lottery_claims (username, lottery_date)
-                 VALUES (?, ?)`,
-                [msg.author.username, lotteryDate]
-            );
+        const [guessResult] = await connection.execute(
+            `INSERT IGNORE INTO lottery_guesses (username, lottery_date, guess, guessed_at)
+             VALUES (?, ?, ?, ?)`,
+            [msg.author.username, lotteryDate, guess, new Date().toISOString()]
+        );
 
-            if ('affectedRows' in claimResult && claimResult.affectedRows === 0) {
-                await connection.rollback();
-                await msg.reply('You have already succeeded today. Try again when tomorrow’s lottery is active.');
-                return;
-            }
+        if ('affectedRows' in guessResult && guessResult.affectedRows === 0) {
+            await connection.rollback();
+            await msg.reply('You already guessed that exact number today.');
+            return;
         }
 
-        await connection.execute(
-            `INSERT INTO user_peanuts (username, peanuts)
-             VALUES (?, ?)
-             ON DUPLICATE KEY UPDATE peanuts = peanuts + VALUES(peanuts)`,
-            [msg.author.username, peanutsAwarded]
-        );
+        if (success) {
+            const peanutsPerOccurrence: Record<number, number> = {
+                1: 2,
+                2: 8,
+                3: 16,
+                4: 32,
+            };
+            const peanutsAwarded = peanutsPerOccurrence[guess.length] * occurrenceCount;
+            await connection.execute(
+                `INSERT INTO user_peanuts (username, peanuts)
+                 VALUES (?, ?)
+                 ON DUPLICATE KEY UPDATE peanuts = peanuts + VALUES(peanuts)`,
+                [msg.author.username, peanutsAwarded]
+            );
+        }
         await connection.commit();
     } catch (error) {
         await connection.rollback();
@@ -216,7 +211,7 @@ async function playLottery(msg: Message): Promise<void> {
     } finally {
         connection.release();
     }
-    await msg.reply('Success!');
+    await msg.reply(success ? 'Success!' : 'Failure!');
 }
 
 async function showPeanuts(msg: Message): Promise<void> {
