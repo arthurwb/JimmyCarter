@@ -152,7 +152,7 @@ async function playLottery(msg: Message): Promise<void> {
         [msg.author.username, lotteryDate, guess]
     );
     if (priorGuesses.length > 0) {
-        await msg.reply('You already guessed that exact number today.');
+        await msg.reply('Ya cant use the same number twice, thats cheating...');
         return;
     }
 
@@ -163,7 +163,7 @@ async function playLottery(msg: Message): Promise<void> {
             const hours = Math.floor(minutes / 60);
             const remainingMinutes = minutes % 60;
             const wait = hours > 0 ? `${hours}h ${remainingMinutes}m` : `${minutes}m`;
-            await msg.reply(`You can play the lottery again in ${wait}.`);
+            await msg.reply(`youve gotta wait ${wait}.`);
             return;
         }
     }
@@ -191,7 +191,7 @@ async function playLottery(msg: Message): Promise<void> {
 
         if ('affectedRows' in guessResult && guessResult.affectedRows === 0) {
             await connection.rollback();
-            await msg.reply('You already guessed that exact number today.');
+            await msg.reply('Already guessed that today.');
             return;
         }
 
@@ -223,7 +223,7 @@ async function showPeanuts(msg: Message): Promise<void> {
         'SELECT peanuts FROM user_peanuts WHERE username = ?',
         [msg.author.username]
     );
-    await msg.reply(`You got ${rows[0]?.peanuts ?? 0} peanuts.`);
+    await msg.reply(`Youve got ${rows[0]?.peanuts ?? 0} peanuts.`);
 }
 
 export async function handleGeneralCommand(msg: Message): Promise<boolean> {

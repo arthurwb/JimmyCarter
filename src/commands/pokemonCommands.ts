@@ -75,7 +75,7 @@ async function showStorage(msg: Message): Promise<void> {
     );
 
     if (catches.length === 0) {
-        await msg.reply('You have not caught any Pokémon yet.');
+        await msg.reply('You dont have even a single pocket monster. Chat, crucify them.');
         return;
     }
 
@@ -87,7 +87,7 @@ async function showStorage(msg: Message): Promise<void> {
         return `${index + 1}. **${pokemon_slug}** — ${caughtOn}`;
     });
 
-    await msg.reply(`Your Pokémon storage:\n${catchList.join('\n')}`);
+    await msg.reply(`Your little guys:\n${catchList.join('\n')}`);
 }
 
 async function catchPokemon(msg: Message): Promise<void> {
@@ -116,7 +116,7 @@ async function catchPokemon(msg: Message): Promise<void> {
         const pokeballCount = Number(ballRows[0]?.pokeball_count ?? 0);
         if (pokeballCount < 1) {
             await connection.rollback();
-            await msg.reply(`You do not have any Poké Balls. Buy one with \`!pokeball\` for ${config.pokemon.pokeballCost} peanuts.`);
+            await msg.reply(`You're all out of pokeball bud, buy one with \`!pokeball\` for ${config.pokemon.pokeballCost} sweet beautiful peanuts.`);
             return;
         }
 
@@ -128,7 +128,7 @@ async function catchPokemon(msg: Message): Promise<void> {
         );
         if (pokemonRows.length < 2) {
             await connection.rollback();
-            await msg.reply('There are not two catchable Pokémon available yet.');
+            await msg.reply('Huh?');
             return;
         }
 
@@ -167,9 +167,9 @@ async function catchPokemon(msg: Message): Promise<void> {
     }
 
     if (outcome?.caught) {
-        await msg.reply(`You caught **${outcome.pokemonName}**! Catch chance: ${outcome.catchChancePercent}.`);
+        await msg.reply(`You caught **${outcome.pokemonName}**! ${outcome.catchChancePercent}`);
     } else if (outcome) {
-        await msg.reply(`**${outcome.pokemonName}** escaped! Catch chance: ${outcome.catchChancePercent}.`);
+        await msg.reply(`**${outcome.pokemonName}** escaped! ${outcome.catchChancePercent}`);
     }
 }
 
@@ -185,12 +185,12 @@ async function buyPokeball(msg: Message): Promise<void> {
     const match = msg.content.trim().match(/^!pokeball(?:\s+(\d+))?$/);
     const quantity = match ? Number(match[1] ?? 1) : NaN;
     if (!Number.isSafeInteger(quantity) || quantity < 1) {
-        await msg.reply('Use `!pokeball` or `!pokeball` followed by a positive whole number.');
+        await msg.reply('Use `!pokeball` or `!pokeball` followed by a number.');
         return;
     }
     const totalCost = quantity * config.pokemon.pokeballCost;
     if (!Number.isSafeInteger(totalCost)) {
-        await msg.reply('That purchase quantity is too large.');
+        await msg.reply('bruh.');
         return;
     }
 
@@ -203,7 +203,7 @@ async function buyPokeball(msg: Message): Promise<void> {
         );
         if (!balances[0] || balances[0].peanuts < totalCost) {
             await connection.rollback();
-            await msg.reply(`You need ${totalCost} peanuts to buy ${quantity} Poké Ball${quantity === 1 ? '' : 's'}.`);
+            await msg.reply(`You need ${totalCost} peanuts to buy ${quantity} poke ball${quantity === 1 ? '' : 's'}.`);
             return;
         }
 
@@ -218,7 +218,7 @@ async function buyPokeball(msg: Message): Promise<void> {
             [msg.author.username, quantity]
         );
         await connection.commit();
-        await msg.reply(`You bought ${quantity} Poké Ball${quantity === 1 ? '' : 's'} for ${totalCost} peanuts.`);
+        await msg.reply(`Heres ${quantity} poke ball${quantity === 1 ? '' : 's'} now gimmie ${totalCost} peanuts.`);
     } catch (error) {
         await connection.rollback();
         throw error;
@@ -234,7 +234,7 @@ async function showPokeballCount(msg: Message): Promise<void> {
         [msg.author.username]
     );
     const count = Number(rows[0]?.pokeball_count ?? 0);
-    await msg.reply(`You have ${count} Poké Ball${count === 1 ? '' : 's'}. Each costs ${config.pokemon.pokeballCost} peanuts.`);
+    await msg.reply(`You have ${count} pokemon ball${count === 1 ? '' : 's'}. They cost ${config.pokemon.pokeballCost} peanuts right now.`);
 }
 
 export async function handlePokemonCommand(msg: Message): Promise<void> {
