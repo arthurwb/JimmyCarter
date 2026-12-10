@@ -103,6 +103,12 @@ async function catchPokemon(msg: Message): Promise<void> {
 
     try {
         await connection.beginTransaction();
+        // First-time users get one free ball and can use it in this catch request.
+        await connection.execute(
+            `INSERT IGNORE INTO pokeballs (username, pokeball_count)
+             VALUES (?, 1)`,
+            [msg.author.username]
+        );
         const [ballRows] = await connection.execute<RowDataPacket[]>(
             'SELECT pokeball_count FROM pokeballs WHERE username = ? FOR UPDATE',
             [msg.author.username]
