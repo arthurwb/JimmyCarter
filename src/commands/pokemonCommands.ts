@@ -13,10 +13,6 @@ interface CatchablePokemon extends RowDataPacket {
     pokemon_catchrate: string;
 }
 
-interface CatchAttempt extends RowDataPacket {
-    attempt_date: string;
-}
-
 interface StoredCatch extends RowDataPacket {
     pokemon_slug: string;
     catch_date: string | Date;
@@ -26,64 +22,13 @@ interface PeanutBalance extends RowDataPacket {
     peanuts: number;
 }
 
-// Add Discord usernames here to let them make more than one catch attempt per day.
-const resetHour = config.pokemon.catchResetHour;
-
-const easternDateFormatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: config.timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-});
-
-function easternDateParts(date: Date): { year: number; month: number; day: number; hour: number } {
-    const parts = Object.fromEntries(
-        easternDateFormatter.formatToParts(date).map(({ type, value }) => [type, value])
-    );
-    return {
-        year: Number(parts.year),
-        month: Number(parts.month),
-        day: Number(parts.day),
-        hour: Number(parts.hour),
-    };
-}
-
-function easternCatchDate(date: Date): string {
-    const { year, month, day, hour } = easternDateParts(date);
-    const catchDay = new Date(Date.UTC(year, month - 1, day - (hour < resetHour ? 1 : 0)));
-    return catchDay.toISOString().slice(0, 10);
-}
-
-function easternLocalTimeToDate(year: number, month: number, day: number, hour: number): Date {
-    const desiredUtc = Date.UTC(year, month - 1, day, hour);
-    let timestamp = desiredUtc;
-
-    // Iterative correction accounts for Eastern Standard and Daylight Time.
-    for (let i = 0; i < 2; i++) {
-        const local = easternDateParts(new Date(timestamp));
-        const representedUtc = Date.UTC(local.year, local.month - 1, local.day, local.hour);
-        timestamp += desiredUtc - representedUtc;
-    }
-    return new Date(timestamp);
-}
-
-function timeUntilNextEasternReset(now: Date): string {
-    const { year, month, day, hour } = easternDateParts(now);
-    const target = new Date(Date.UTC(year, month - 1, day + (hour >= resetHour ? 1 : 0)));
-    const reset = easternLocalTimeToDate(
-        target.getUTCFullYear(),
-        target.getUTCMonth() + 1,
-        target.getUTCDate(),
-        resetHour
-    );
-    const minutes = Math.ceil((reset.getTime() - now.getTime()) / 60_000);
-    const hours = Math.floor(minutes / 60);
-    const remainingMinutes = minutes % 60;
-    return hours > 0 ? `${hours}h ${remainingMinutes}m` : `${remainingMinutes}m`;
+async function ensurePokeballsTable(): Promise<void> {
+    await db.execute(`
+        CREATE TABLE IF NOT EXISTS pokeballs (
+            username VARCHAR(255) NOT NULL PRIMARY KEY,
+            pokeball_count INT NOT NULL DEFAULT 0
+        )
+    `);
 }
 
 async function createPokePoll(msg: Message): Promise<void> {
@@ -152,74 +97,73 @@ async function catchPokemon(msg: Message): Promise<void> {
         return;
     }
 
-    // Keep failed attempts too, so the daily limit survives bot restarts.
-    await db.execute(`
-        CREATE TABLE IF NOT EXISTS user_catch_attempts (
-            username VARCHAR(255) NOT NULL,
-            attempt_date DATE NOT NULL,
-            UNIQUE KEY one_attempt_per_day (username, attempt_date)
-        )
-    `);
+    await ensurePokeballsTable();
+    const connection = await db.getConnection();
+    let outcome: { pokemonName: string; caught: boolean; catchChancePercent: string } | null = null;
 
-    const [pokemonRows] = await db.execute<CatchablePokemon[]>(
-        `SELECT id, pokemon_id, pokemon_slug, pokemon_catchrate
-         FROM catchable_pokemon
-         ORDER BY id DESC
-         LIMIT 2`
-    );
-    if (pokemonRows.length < 2) {
-        await msg.reply('There are not two catchable Pokémon available yet.');
-        return;
-    }
-
-    const username = msg.author.username;
-    const now = new Date();
-    const today = easternCatchDate(now);
-
-    if (!config.pokemon.catchWhitelist.includes(username)) {
-        const [attemptRows] = await db.execute<CatchAttempt[]>(
-            `SELECT attempt_date
-             FROM user_catch_attempts
-             WHERE username = ? AND attempt_date = ?`,
-            [username, today]
+    try {
+        await connection.beginTransaction();
+        const [ballRows] = await connection.execute<RowDataPacket[]>(
+            'SELECT pokeball_count FROM pokeballs WHERE username = ? FOR UPDATE',
+            [msg.author.username]
         );
-        if (attemptRows.length > 0) {
-            await msg.reply(
-                `You have already tried to catch a Pokémon today. Try again in ${timeUntilNextEasternReset(now)}.`
-            );
+        const pokeballCount = Number(ballRows[0]?.pokeball_count ?? 0);
+        if (pokeballCount < 1) {
+            await connection.rollback();
+            await msg.reply(`You do not have any Poké Balls. Buy one with \`!pokeball\` for ${config.pokemon.pokeballCost} peanuts.`);
             return;
         }
 
-        const [insertResult] = await db.execute(
-            `INSERT IGNORE INTO user_catch_attempts (username, attempt_date)
-             VALUES (?, ?)`,
-            [username, today]
+        const [pokemonRows] = await connection.execute<CatchablePokemon[]>(
+            `SELECT id, pokemon_id, pokemon_slug, pokemon_catchrate
+             FROM catchable_pokemon
+             ORDER BY id DESC
+             LIMIT 2`
         );
-        if ('affectedRows' in insertResult && insertResult.affectedRows === 0) {
-            await msg.reply(
-                `You have already tried to catch a Pokémon today. Try again in ${timeUntilNextEasternReset(now)}.`
-            );
+        if (pokemonRows.length < 2) {
+            await connection.rollback();
+            await msg.reply('There are not two catchable Pokémon available yet.');
             return;
         }
-    }
 
-    const pokemon = match[1] === '1' ? pokemonRows[1] : pokemonRows[0];
-    const catchRate = Number(pokemon.pokemon_catchrate);
-    if (!Number.isFinite(catchRate)) {
-        throw new Error(`Invalid catch rate for ${pokemon.pokemon_slug}`);
-    }
+        const pokemon = match[1] === '1' ? pokemonRows[1] : pokemonRows[0];
+        const catchRate = Number(pokemon.pokemon_catchrate);
+        if (!Number.isFinite(catchRate)) {
+            throw new Error(`Invalid catch rate for ${pokemon.pokemon_slug}`);
+        }
 
-    const catchChance = (catchRate / config.pokemon.catchRateDivisor) * config.pokemon.catchRateMultiplier;
-    const catchChancePercent = `${(catchChance * 100).toFixed(1)}%`;
-    if (Math.random() < catchChance) {
-        await db.execute(
-            `INSERT INTO user_catches (username, pokemon_slug, catch_date)
-             VALUES (?, ?, ?)`,
-            [username, pokemon.pokemon_slug, new Date().toISOString()]
+        const catchChance = (catchRate / config.pokemon.catchRateDivisor) * config.pokemon.catchRateMultiplier;
+        const caught = Math.random() < catchChance;
+
+        await connection.execute(
+            'UPDATE pokeballs SET pokeball_count = pokeball_count - 1 WHERE username = ?',
+            [msg.author.username]
         );
-        await msg.reply(`You caught **${pokemon.pokemon_slug}**! ${catchChancePercent}.`);
-    } else {
-        await msg.reply(`**${pokemon.pokemon_slug}** escaped! ${catchChancePercent}.`);
+        if (caught) {
+            await connection.execute(
+                `INSERT INTO user_catches (username, pokemon_slug, catch_date)
+                 VALUES (?, ?, ?)`,
+                [msg.author.username, pokemon.pokemon_slug, new Date().toISOString()]
+            );
+        }
+        await connection.commit();
+
+        outcome = {
+            pokemonName: pokemon.pokemon_slug,
+            caught,
+            catchChancePercent: `${(catchChance * 100).toFixed(1)}%`,
+        };
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+
+    if (outcome?.caught) {
+        await msg.reply(`You caught **${outcome.pokemonName}**! Catch chance: ${outcome.catchChancePercent}.`);
+    } else if (outcome) {
+        await msg.reply(`**${outcome.pokemonName}** escaped! Catch chance: ${outcome.catchChancePercent}.`);
     }
 }
 
@@ -230,13 +174,19 @@ async function buyPokeball(msg: Message): Promise<void> {
             peanuts INT NOT NULL DEFAULT 0
         )
     `);
-    await db.execute(`
-        CREATE TABLE IF NOT EXISTS user_catch_attempts (
-            username VARCHAR(255) NOT NULL,
-            attempt_date DATE NOT NULL,
-            UNIQUE KEY one_attempt_per_day (username, attempt_date)
-        )
-    `);
+    await ensurePokeballsTable();
+
+    const match = msg.content.trim().match(/^!pokeball(?:\s+(\d+))?$/);
+    const quantity = match ? Number(match[1] ?? 1) : NaN;
+    if (!Number.isSafeInteger(quantity) || quantity < 1) {
+        await msg.reply('Use `!pokeball` or `!pokeball` followed by a positive whole number.');
+        return;
+    }
+    const totalCost = quantity * config.pokemon.pokeballCost;
+    if (!Number.isSafeInteger(totalCost)) {
+        await msg.reply('That purchase quantity is too large.');
+        return;
+    }
 
     const connection = await db.getConnection();
     try {
@@ -245,28 +195,40 @@ async function buyPokeball(msg: Message): Promise<void> {
             'SELECT peanuts FROM user_peanuts WHERE username = ? FOR UPDATE',
             [msg.author.username]
         );
-        if (!balances[0] || balances[0].peanuts < config.pokemon.pokeballCost) {
+        if (!balances[0] || balances[0].peanuts < totalCost) {
             await connection.rollback();
-            await msg.reply(`You need ${config.pokemon.pokeballCost} peanuts to buy this here pokemon ball.`);
+            await msg.reply(`You need ${totalCost} peanuts to buy ${quantity} Poké Ball${quantity === 1 ? '' : 's'}.`);
             return;
         }
 
         await connection.execute(
             'UPDATE user_peanuts SET peanuts = peanuts - ? WHERE username = ?',
-            [config.pokemon.pokeballCost, msg.author.username]
+            [totalCost, msg.author.username]
         );
         await connection.execute(
-            'DELETE FROM user_catch_attempts WHERE username = ?',
-            [msg.author.username]
+            `INSERT INTO pokeballs (username, pokeball_count)
+             VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE pokeball_count = pokeball_count + VALUES(pokeball_count)`,
+            [msg.author.username, quantity]
         );
         await connection.commit();
-        await msg.reply('*Give you a pokeball*.');
+        await msg.reply(`You bought ${quantity} Poké Ball${quantity === 1 ? '' : 's'} for ${totalCost} peanuts.`);
     } catch (error) {
         await connection.rollback();
         throw error;
     } finally {
         connection.release();
     }
+}
+
+async function showPokeballCount(msg: Message): Promise<void> {
+    await ensurePokeballsTable();
+    const [rows] = await db.execute<RowDataPacket[]>(
+        'SELECT pokeball_count FROM pokeballs WHERE username = ?',
+        [msg.author.username]
+    );
+    const count = Number(rows[0]?.pokeball_count ?? 0);
+    await msg.reply(`You have ${count} Poké Ball${count === 1 ? '' : 's'}. Each costs ${config.pokemon.pokeballCost} peanuts.`);
 }
 
 export async function handlePokemonCommand(msg: Message): Promise<void> {
@@ -276,7 +238,9 @@ export async function handlePokemonCommand(msg: Message): Promise<void> {
         await sendCatchablePokemon(msg);
     } else if (msg.content.trim() === '!storage') {
         await showStorage(msg);
-    } else if (msg.content.trim() === '!pokeball') {
+    } else if (msg.content.trim() === '!pokeballcount') {
+        await showPokeballCount(msg);
+    } else if (msg.content.trim() === '!pokeball' || msg.content.trim().startsWith('!pokeball ')) {
         await buyPokeball(msg);
     } else if (msg.content.startsWith('!catch')) {
         await catchPokemon(msg);

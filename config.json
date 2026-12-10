@@ -24,11 +24,10 @@
   "pokemon": {
     "catchIdMin": 1,
     "catchIdMax": 999,
-    "catchWhitelist": [],
-    "catchResetHour": 12,
     "catchRateDivisor": 255,
     "catchRateMultiplier": 2,
-    "pokeballCost": 10
+    "pokeballCost": 10,
+    "dailyPokeballGrant": 1
   },
   "weather": {
     "temperatureThresholds": [

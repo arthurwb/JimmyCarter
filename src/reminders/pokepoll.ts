@@ -158,6 +158,18 @@ export function pokepoll(readyClient: Client<true>): void {
                 [pollMessage.id]
             );
 
+            // Give each existing Poké Ball account its daily free ball.
+            await db.execute(`
+                CREATE TABLE IF NOT EXISTS pokeballs (
+                    username VARCHAR(255) NOT NULL PRIMARY KEY,
+                    pokeball_count INT NOT NULL DEFAULT 0
+                )
+            `);
+            await db.execute(
+                'UPDATE pokeballs SET pokeball_count = pokeball_count + ?',
+                [config.pokemon.dailyPokeballGrant]
+            );
+
             // Send the Pokémon images.
             const sprites = await Promise.all([
                 getPokemonSprite(pokemon1.id),
